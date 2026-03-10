@@ -1,0 +1,217 @@
+#+title:      paper-fowler-ai-library-advertising
+#+date:       [2026-02-24 Tue 12:10]
+#+filetags:   :read:xray:paper:
+#+identifier: 20260224T121031
+#+source:     https://martinfowler.com/fragments/2026-02-04.html
+#+authors:    Martin Fowler (curator); Drew Breunig; Bruce Schneier
+#+venue:      martinfowler.com (blog fragments) / dbreunig.com / schneier.com
+
+* PLAIN TALK
+
+这篇博文是 Martin Fowler 在一次开放空间会议后整理的四则思想碎片，
+核心议题是：AI 正在从三个方向同时动摇软件工程的地基——
+你对代码的理解、你写代码的方式、以及你对 AI 推荐的信任。
+最大的发现是 Drew Breunig 的实验：他造了一个"只有规格说明、没有任何代码"的
+软件库，发现 AI 能把规格翻译成七种语言的实现——
+这让我们不得不重问：当写代码变得免费，软件工程到底在干什么？
+
+* LANDSCAPE
+
+#+begin_example
+  Software Engineering Paradigm Shifts (context for these fragments)
+  ===================================================================
+
+  [1960s-80s]  Assembly / FORTRAN / C
+               Libraries = compiled binary blobs, you trust the vendor
+                   |
+  [1990s]      Open Source revolution (Linux, Apache, GNU)
+               Libraries = source code, community-verified
+                   |
+  [2000s]      Package ecosystems (npm, pip, gem, maven)
+               "Dependency hell" but massive reuse
+                   |
+  [2010s]      GitHub + CI/CD
+               Pull requests, automated tests, code review as culture
+                   |
+  [2022-2024]  LLM code assistants (Copilot, Cursor, Claude)
+               "AI helps you write code faster"
+               Still: code is the artifact, spec is just documentation
+                   |
+  [2025-2026]  <============ [*THIS*] =============
+               Breunig experiment: spec IS the library, code is generated
+               Schneier warning: LLMs as ad delivery disguised as help
+               Fowler observation: AI helps navigate code you don't fully own
+
+  Limits of THIS moment:
+  - Spec-only works for "simple utilities" (timestamp formatting)
+  - Performance-critical / community-dependent code still needs humans
+  - AI recommendation trust is collapsing before it fully formed
+#+end_example
+
+* NAPKIN FORMULA
+
+#+begin_example
++----------------------------------------------------------+
+|                                                          |
+|   VALUE = f(spec quality, test coverage)                 |
+|         NOT f(lines of code written)                     |
+|                                                          |
+|   ...but only when AI can reliably translate spec->code  |
+|                                                          |
++----------------------------------------------------------+
+#+end_example
+
+传统上，一个库的价值 = 多少人精心写了多少行代码。
+Breunig 的实验说：如果 AI 能可靠地把规格翻译成代码，
+那库的价值只取决于规格写得多清楚、测试覆盖得多全。
+代码本身变成了一次性的"编译输出"。
+
+* PROBLEM
+
+*痛点定义*: 当 AI 能写代码，软件工程师的核心产出是什么？规格？测试？还是信任？
+
+*前人困境*:
+
+过去这个问题不存在——代码太难写，必须有人精通某语言才能造库。
+现在三件事同时发生，互相纠缠：
+
+1. *理解问题*：LLM 帮你导航一个你从未完整读过的超大代码库。
+   你能用它，但你不再理解它。这安全吗？
+
+2. *生产问题*：如果 AI 能把 500 行 Markdown 规格变成七种语言的实现，
+   传统"为每种语言单独维护一个库"的模式还有意义吗？
+
+3. *信任问题*：如果你的 AI 助手被广告商付钱推荐某个产品，
+   你还能相信它给出的"最佳实践建议"吗？
+
+* INSIGHT
+
+*核心直觉*: 软件工程正在分裂成两层——"规格层"（人写）和"实现层"（AI 生成）。
+这两层之间的接口就是测试套件。
+
+*关键步骤*:
+
+1. *Breunig 的神来之笔*：把 whenwords（相对时间格式化库）做成
+   "500 行 Markdown 规格 + 500 行 YAML 测试，零行代码"。
+   用户自己把规格喂给 Claude，让它生成目标语言的实现。
+   测试套件跨语言通用，成为"规格的可执行化身"。
+   关键洞见：*测试 = 规格的唯一权威版本*。
+
+2. *Schneier 的警告反转*：他不是说"AI 有广告所以没用"，
+   而是说"AI 比搜索引擎更危险，因为它用对话伪装成朋友"。
+   谷歌的广告你知道那是广告；AI 的广告推荐你以为是中立建议。
+   *人机信任的不对称性*是核心问题。
+
+* DELTA
+
+*vs SOTA*: 这不是学术论文，没有严格的"SOTA 对比"。
+但相比已有观点的增量是：
+
+- 比"AI 写代码更快"更激进：不是"更快写代码"，而是"代码不再是交付物"
+- 比"AI 有偏见"更具体：Schneier 指出的不是偏见，而是*商业激励结构*
+  会系统性扭曲 AI 推荐，就像广告扭曗了谷歌搜索结果
+
+*新拼图*:
+
+- 一个可复制的实验设计：spec-only library（可以马上去试）
+- 一个警告框架：把 AI 信任问题纳入"广告经济"的历史语境
+- 一个工程直觉：理解代码和使用代码正在解耦——
+  SRE 的故事说明"不需要完全信任 AI 输出，只需要用 AI 找到方向"
+
+* CRITIQUE
+
+*隐形假设*:
+
+- *Breunig 假设 AI 翻译质量足够稳定*：500 行规格能被不同 AI 模型
+  在七种语言中一致实现。但实际上不同模型、不同版本会产生不同实现，
+  "规格即库"的前提是 AI 输出的可重复性——这在 2026 年仍未解决。
+
+- *Breunig 假设"简单 utility"可以清晰规格化*：时间格式化相对简单。
+  但稍复杂的逻辑（异步调度、内存管理、并发控制）的规格会变得
+  比代码本身更难写、更难维护。
+
+- *Fowler/Schneier 假设广告模式是必然*：如果有可行的订阅模式，
+  "AI 必然走向广告"的预判可能不成立。OpenAI、Anthropic 目前仍靠订阅。
+
+*未解之谜*:
+
+- *谁来维护规格？* 如果代码是生成的，bug 报告应该触发规格修改还是
+  实现修改？版本控制体系会是什么样？
+
+- *规格的调试怎么做？* 当 AI 生成的代码在某语言某版本失败，
+  你怎么确定是规格有歧义还是 AI 出错？
+
+- *信任崩塌后的替代品是什么？* Schneier 说政府介入，
+  但监管 AI 推荐中的广告植入远比监管传统广告复杂——
+  你如何证明一个"中立建议"其实是付费推广？
+
+* LOGIC FLOW
+
+#+begin_example
+  [Observation 1: SRE navigates huge codebase with LLM]
+       |
+       v
+  [Pattern: AI = navigation tool, not oracle. Use to find answers, not blindly trust]
+       |
+       v
+  [Observation 2: Breunig makes spec-only library]
+       |
+       v
+  [Question: When coding is free, what IS a library?]
+       |         |
+       v         v
+  [Answer A:   [Answer B:
+   Spec +       Community +
+   Tests]       Perf code still needed]
+       |
+       v
+  [Observation 3: Schneier on AI ads]
+       |
+       v
+  [Problem: AI disguises ads as neutral advice. More dangerous than search ads]
+       |
+       v
+  [Root cause: same economic model as Google]
+       |
+       v
+  [Implication: Can you trust AI library recommendations?  <--- connects back up
+   (e.g. "use library X" might be a paid endorsement)]
+
+  ==========================================
+  Fowler's META-POINT across all fragments:
+  AI is reshaping UNDERSTANDING, PRODUCTION, and TRUST in software -- simultaneously
+  ==========================================
+#+end_example
+
+* NAPKIN SKETCH
+
+#+begin_example
+  TRADITIONAL LIBRARY                   SPEC-ONLY LIBRARY
+  ====================                  =================
+
+  Author writes Python code             Author writes Markdown spec
+        |                                     |
+        v                                     v
+  Author writes Ruby code               Author writes YAML tests
+        |                                     |
+        v                                     v
+  Author writes Rust code               User pastes spec into Claude
+        |                                     |
+        v                                     v
+  [3 separate codebases]                [Python code - generated]
+  [3 sets of bugs]                      [Ruby code  - generated]
+  [3 maintenance tracks]                [Rust code  - generated]
+                                        [all verified by same tests]
+
+  TRUST PROBLEM (Schneier)
+
+  Search era:         [Ad] [Ad] [Result] [Result]   <-- you KNOW what's an ad
+  AI era:    "I'd recommend X because it fits your needs perfectly"
+                       ^-- might be paid. you can't tell.
+
+  AI NAVIGATION (Fowler/SRE)
+
+  Old: read all code -> understand -> use
+  New: use LLM to point at relevant code -> verify pointed-to section -> use
+       [don't need to understand the whole, just the piece you're touching]
+#+end_example

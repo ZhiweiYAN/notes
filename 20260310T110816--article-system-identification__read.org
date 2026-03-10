@@ -1,0 +1,168 @@
+#+title:      article-system-identification
+#+date:       [2026-03-10 Tue 11:08]
+#+filetags:   :read:xray:article:
+#+identifier: 20260310T110816
+#+source:     https://www.to2d.xyz/architecture/system-identification/
+
+* 文章说了什么
+
+*真问题*: 为什么聪明的工程师面对 LLM 系统时总是陷入"调参的幻觉"——不断修局部 bug，却永远无法建立全局理解？
+
+*真回答*: 在开始调控之前先做系统识别——找到稳定区域、失效边界、可观测量——这把"噪声"转变为"结构"，让整类问题消失，让原本看起来不可能的事情变成有约束条件的可解问题。
+
+*论证骨架*:
+- 所有表面失效都是隐藏结构的症状：把每个失效当局部 bug 修会淹没在噪声里；当作系统行为建模，整类问题消失
+- 控制论的顺序是先识别再调控：先问"这是什么系统？稳定区在哪？可观测量是什么？"，再调参；大多数 AI 工程师跳过了前半段，调参因此是盲的
+- 识别可行性本身是最难的认知步骤：不是技术实现困难，而是"看出这个混乱是可以被结构化的"需要视角跳跃；一旦约束可见，实现变直接
+
+*隐含假设*: LLM 可被建模为带隐藏内部状态的动力学系统；外部输入输出关系足以推断行为边界（不需要看权重）；识别出的结构在一定时间窗口内稳定
+
+*边界*: 模型版本快速更新时识别结果有效期有限；对真正无稳定区域的系统，边界识别可能不收敛
+
+#+begin_example
+  真问题: 为何面对 LLM 失效时调参是盲的？
+              |
+  观察: 不断 debug 局部 -> 噪声淹没 -> 无全局理解
+              |
+              v
+  根因: 跳过了控制论的第一步
+  "先识别，再调控"
+              |
+       +------+------+
+       |             |
+  当前实践        控制论顺序
+  Tune first      Identify first
+       |             |
+  Blind loop      有地图的导航
+       |             |
+  整类问题        整类问题
+  反复出现        一次消失
+              |
+              v
+  系统识别 = 从 u -> y 建立行为模型
+  (不需要内部权重，只需边界)
+              |
+       +------+------+
+       |             |
+  技术层面        认知层面
+  (方法可学)     (最难的一步)
+       |             |
+  注入输入        看出"这是
+  观察输出        可解问题"
+  映射边界        本身
+              |
+              v
+  约束可见之后，工作变直接
+#+end_example
+
+* 对我意味着什么
+
+** 失效是症状，不是问题本身
+
+#+begin_example
+  LLM failure observed
+          |
+    +-----+-----+
+    |           |
+  Debug        Identify
+  mindset      mindset
+    |           |
+  "Fix this    "What class
+   prompt"      of failure
+    |            is this?"
+    |           |
+  Fix one      Map behavior
+  case         region
+    |           |
+  Same fail    Whole class
+  returns      disappears
+    |           |
+    +-----+-----+
+          |
+    surface failure
+    = symptom of
+      hidden structure
+
+    zoom out first,
+    then zoom in
+#+end_example
+
+把失效当 bug 修，是用错误的精度解决错误的问题。
+
+** 调参之前需要一张地图
+
+#+begin_example
+  Standard AI workflow:
+
+  Observe fail
+       |
+       v
+  Tune prompt --> Test --> Tune --> Test
+       ^__________________________|
+              blind loop
+
+  ----------------------------------------
+
+  Control theory workflow:
+
+  Observe fail
+       |
+       v
+  +-------------------+
+  | System ID first:  |
+  | What kind?        |
+  | Stable regions?   |
+  | Observable vars?  |
+  | Disturbances?     |
+  +--------+----------+
+           |
+           v
+        NOW tune
+        (informed)
+           |
+           v
+      Loop converges
+
+  The difference: navigation
+  with map vs. without
+#+end_example
+
+在不知道系统结构的情况下调参，等于在没有地图的地形里随机行走。
+
+** 可行性识别是认知门槛，不是技术门槛
+
+#+begin_example
+  New complex system encountered
+              |
+        +-----+-----+
+        |           |
+  Most            System ID
+  engineers       practitioner
+        |           |
+  "This looks     "Let me map
+   impossible"     its boundaries"
+        |           |
+   Give up /       Inject inputs
+   hack around     Observe outputs
+        |           |
+   Never knows     Constraints
+   if feasible     become visible
+                   |
+             +-----+-----+
+             |           |
+         "Still       "Achievable
+          infeasible"   if X, Y, Z"
+             |           |
+            rare       work becomes
+                      straightforward
+
+  The hard part = realizing
+  identification is feasible,
+  not the identification itself
+#+end_example
+
+"这个问题能被解决吗"先于"怎么解决"。系统识别的第一个价值不是建模，是把"不可能"变成"有条件的可能"。
+
+* 迁移
+
+*任何不可见内部状态的系统*（组织、人、市场）: 在试图"调控"之前先做行为识别——注入可观测的输入，记录输出，找边界。识别优先于调控这个顺序，在控制论之外同样成立。

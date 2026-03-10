@@ -1,0 +1,159 @@
+#+title:      paper-self-verify-better-reasoners
+#+date:       [2026-02-15 Sun 12:34]
+#+filetags:   :read:xray:paper:
+#+identifier: 20260215T123417
+#+source:     https://arxiv.org/html/2602.07594v1
+#+authors:    Yuxin Chen, Yu Wang, Yi Zhang, Ziang Ye, Zhengzhou Cai, Yaorui Shi, Qi Gu, Hui Su, Xunliang Cai, Xiang Wang, An Zhang, Tat-Seng Chua
+#+venue:      ICML 2026
+
+* PLAIN TALK
+
+大语言模型擅长"写答案"，但不擅长"检查答案对不对"。这篇论文发现一个反直觉的现象：专门训练模型去"检查答案"，反而能让它"写答案"也变好，而且写出的推理过程更短更高效。基于此，作者提出了一个同时训练"写"和"查"两种能力的强化学习框架。
+
+* LANDSCAPE
+
+#+begin_example
+  2022        2023           2024              2025           2026
+    |           |              |                 |              |
+    v           v              v                 v              v
+
+  CoT       Self-       Tree-of-Thought    GRPO/DeepSeek-R1   [*THIS*]
+ (Chain-   Consistency   (ToT, GoT)         RLVR frameworks    Self-Verify
+  of-      (SC, 多次                         (强化学习+可验证     Training
+  Thought)  采样投票)                          奖励, 训练生成)     <===
+
+  "让模型    "多生成几次    "让推理过程       "用强化学习直接     "训练验证能力
+   一步步     取多数票"      有分支和          训练生成推理        反过来提升
+   推理"                    回溯"             能力"              生成能力"
+
+  -----------------------------------------------------------------------
+  主线: 所有工作都在优化"生成"能力
+  -----------------------------------------------------------------------
+  本文转折: 发现优化"验证"能力是提升生成的更高效路径
+  局限: 仅在数学推理上验证, 模型规模 <= 7B, 多任务调度靠手工
+#+end_example
+
+* NAPKIN FORMULA
+
+#+begin_example
++----------------------------------------------------------+
+|                                                          |
+|   Train(Verify) --> Better(Generate) + Shorter(Trace)    |
+|   but: Train(Generate) -/-> Better(Verify)               |
+|                                                          |
++----------------------------------------------------------+
+#+end_example
+
+训练模型的"验证"能力能同时提升"生成"能力并缩短推理链，但反过来不成立——训练"生成"不能提升"验证"。这是一个单向的能力传递。
+
+* PROBLEM
+
+*痛点定义*: 大语言模型能写出推理过程，但无法可靠地判断自己的推理是否正确（生成强、验证弱的不对称性），导致推理出错时无法自我纠正。
+
+*前人困境*: 之前的工作要么只训练生成（Chain-of-Thought、RLVR），要么用额外的验证模型（ORM/PRM 奖励模型）来打分，但没人发现"训练验证"本身就能反哺生成能力。大家把验证当辅助工具，而不是核心训练目标。
+
+* INSIGHT
+
+*核心直觉*: 验证是比生成"更高维"的能力——要判断一个解法对不对，你必须真正理解问题的结构，而不只是模式匹配出一个答案。所以训练验证能力，相当于逼模型学到更深的数学理解，这种理解自然也让生成变好。
+
+*关键步骤*:
+1. *验证任务设计*: 给模型一个数学题和一个候选答案，让它判断对错并给出理由。用 GRPO（一种不需要额外价值网络的强化学习算法）训练，奖励信号来自判断是否正确。关键是对训练样本做平衡处理——正确和错误的候选答案各占一半，避免模型学到"总说对"的捷径。
+2. *多任务融合策略*: 把验证训练和生成训练交替进行（alternating）或用验证先初始化再接生成训练（stage-wise），让两种能力互相增强。实验发现交替训练效果最好。
+
+* DELTA
+
+*vs SOTA*: 在 Qwen2.5-7B 上，纯验证训练达到 38.4% 平均准确率，几乎追平纯生成训练的 38.9%，但推理 token 数从 4458 降到 1152（减少约 74%）。多任务训练（验证+生成）在多数基准上超过纯生成训练。验证训练的模型还能有效检查其他模型的答案，而纯生成训练的模型做不到。
+
+*新拼图*: 揭示了"验证-生成不对称性"这一现象——生成能力的提升不能迁移到验证，但验证能力的提升可以迁移到生成。这改变了"验证只是辅助"的传统认知，为训练范式提供了新方向。
+
+* CRITIQUE
+
+*隐形假设*:
+- 假设验证任务的二元判断（对/错）足以捕获推理质量的全部信息。实际上，推理可能"部分正确"或"方法对但计算错"，二元标签丢失了这些细粒度信号。
+- 假设数学推理的结论是可验证的（有标准答案），整个框架依赖"可验证奖励"。对于开放性问题（如科学假说、工程设计），这个前提不成立。
+- 候选答案的质量依赖模型自身的生成能力——如果模型太弱，生成的错误答案可能"错得太离谱"，验证任务退化为过于简单的分类问题。
+
+*未解之谜*:
+- 为什么验证能提升生成但反过来不行？论文只是观察到了这个现象，缺乏机制性解释（比如从表征学习或信息论角度的分析）。
+- 在更大规模模型（70B+）上是否仍然成立？验证-生成的不对称性可能随模型能力增强而缩小。
+- 多任务训练的交替频率、阶段划分都靠手工调参，没有自动化的调度策略。
+- 能否推广到数学以外的推理任务（代码、逻辑、科学推理）？
+
+* LOGIC FLOW
+
+#+begin_example
+                    +-------------------+
+                    |   Core Question   |
+                    | Can verification  |
+                    | training improve  |
+                    | generation?       |
+                    +---------+---------+
+                              |
+              +---------------+---------------+
+              |                               |
+              v                               v
+   +----------+----------+        +----------+----------+
+   | Exp A: Train on     |        | Exp B: Train on     |
+   | Generation (RLVR)   |        | Verification (RLVR) |
+   | "Solve this problem"|        | "Is this answer     |
+   |                     |        |  correct?"           |
+   +----------+----------+        +----------+----------+
+              |                               |
+              v                               v
+   +----------+----------+        +----------+----------+
+   | Result:             |        | Result:              |
+   | - Gen: Good         |        | - Gen: ~Same quality |
+   | - Verify: NOT       |        | - Verify: Good       |
+   |   improved!         |        | - Tokens: 74% fewer! |
+   +----------+----------+        +----------+----------+
+              |                               |
+              +---------------+---------------+
+                              |
+                              v
+                   +----------+----------+
+                   | Asymmetry Found:    |
+                   | Verify --> Generate |
+                   | Generate -/-> Verify|
+                   +----------+----------+
+                              |
+                              v
+                   +----------+----------+
+                   | Multi-task RL:      |
+                   | Alternate between   |
+                   | Gen + Verify tasks  |
+                   +----------+----------+
+                              |
+                              v
+                   +----------+----------+
+                   | Best of both:       |
+                   | Strong generation   |
+                   | + Strong verify     |
+                   | + Efficient traces  |
+                   +---------------------+
+#+end_example
+
+* NAPKIN SKETCH
+
+#+begin_example
+     "Write answer"              "Check answer"
+     (Generation)                (Verification)
+    +-------------+             +-------------+
+    |  Solve:     |             |  Given:     |
+    |  2+3 = ?    |   ---X--->  |  2+3 = 6   |
+    |  Answer: 5  |  Training   |  Right?     |
+    +-------------+  gen does   |  No! = 5    |
+                     NOT help   +-------------+
+                     verify           |
+                                      | Training verify
+                                      | DOES help gen
+                                      v
+                               +-------------+
+                               | Solve:      |
+                               | 2+3 = ?     |
+                               | Answer: 5   |
+                               | (shorter!)  |
+                               +-------------+
+
+    KEY: Learning to check forces deeper understanding
+         --> generates better AND shorter answers
+#+end_example

@@ -1,0 +1,154 @@
+#+title:      article-harness-engineering-is-cybernetics
+#+date:       [2026-03-10 Tue 09:18]
+#+filetags:   :read:xray:article:
+#+identifier: 20260310T091816
+#+source:     https://x.com/odysseus0z/status/2030416758138634583
+
+* 文章说了什么
+
+*真问题*: 工程师为什么总是知道正确实践（文档、测试、架构约束）却不做？AI agent 的到来如何使逃避变得不再可能？
+
+*真回答*: LLMs 首次在"架构判断"层同时具备 sensor 和 actuator，把反馈回路关闭在最重要的决策层——这使得未外化的判断从缓慢累积的技术债变成了以机器速度全天候复制的灾难。
+
+*论证骨架*:
+- 历史模式：控制论升级总在某一层的 sensor+actuator 同时就绪时发生（蒸汽机调速器 → Kubernetes → LLM agent）；每次升级后，工程师的工作从"转阀门"变成"设计调速器"
+- 代码库曾是例外：低层已有机械反馈（编译器/测试/linter），但架构判断层无法被机械感知+执行；LLMs 首次同时解决了两端
+- 代价逆转：以前跳过文档的惩罚是缓慢扩散的技术债；现在 agent 全天候以机器速度复制你未外化的错误——且无法用 agent 来修复，因为 agent 不知道"干净"是什么样子
+
+*隐含假设*: 判断力是可被言说、外化、编码的；generation-verification 不对称对 LLM 成立（Cobbe et al.）
+
+*边界*: 对判断本身无法被言说的层（创新性产品方向、竞争战略），sensor+actuator 还未出现
+
+#+begin_example
+  真问题: 为何"正确实践"被长期跳过？AI 时代代价如何变化？
+              |
+       [三次历史类比: 蒸汽机 / K8s / LLM]
+              |
+              v
+  机制: sensor + actuator 在某层同时就绪 -> 回路关闭
+              |
+              v
+  为何代码库是"最后例外"
+  低层回路已关闭; 架构判断层缺 sensor/actuator
+              |
+              v
+  LLM: 首次关闭架构判断层的回路
+              |
+       +------+------+
+       |             |
+  必要条件         充分条件?
+  回路能跑            NO
+       |             |
+       v             v
+  仍需"校准"     未外化判断 =
+  (外化判断准则)  agent 盲目
+                 复制你的错
+              |
+              v
+  真回答: 外化判断力，从可选变为生死攸关
+              |
+              v
+  实践没变，逃避的代价变了
+#+end_example
+
+* 对我意味着什么
+
+** 技术改变代价结构，不改变什么是真的
+
+#+begin_example
+         "What is correct"
+               |
+        [NOT changed by AI]
+               |
+       +-------+-------+
+       |               |
+    Before AI       After AI
+       |               |
+  Skip tests =    Skip tests =
+  slow, diffuse   machine-speed
+  quality decay   catastrophe 24/7
+       |               |
+  "manageable"    "unbearable"
+       +-------+-------+
+               |
+               v
+    Tech = sealing the escape hatch
+    of already-known truths
+               |
+               v
+    Urgency =/= "new truth discovered"
+    Urgency =   "old truth's escape
+                 hatch sealed"
+#+end_example
+
+AI 不是在教你什么是对的，它是在封堵你逃避正确答案的出口。"以后再说"变成了"现在付出极端代价"。
+
+** sensor+actuator 框架作为预测工具
+
+#+begin_example
+  Layer              Closed?    When
+  ---------------    -------    --------
+  Syntax             YES        1960s
+  Behavior           YES        1970s
+  Style              YES        1990s
+  Architecture       CLOSING    Now
+  ---------------    -------    --------
+  Product judgment   ???        Next?
+  Strategic intent   ???        After?
+
+        Pattern: loop closes when BOTH
+        sensing AND acting become
+        automatable at that altitude
+
+              |
+              v
+
+        Better question than
+        "what can AI do?":
+
+        "At what layer does NO
+        mechanical sensor exist yet?"
+
+        That layer = where human
+        judgment still monopolizes
+        both sides of the loop
+#+end_example
+
+预测 AI 浪潮的方向不是问"AI 能做什么"，而是问"哪一层还没有 sensor+actuator"。
+
+** 外化判断力的瓶颈不是写文档，是自我认知
+
+#+begin_example
+  "Making your judgment machine-readable"
+
+  Step 1 (true bottleneck)    Step 2
+  +----------------------+    +------------------+
+  | What do I actually   |    | Docs / Linters / |
+  | think "good" means?  | -> | Principles /     |
+  | (self-knowledge)     |    | ADRs / Tests     |
+  +----------------------+    +------------------+
+          |
+          | Most engineers can't
+          | articulate their own
+          | taste criteria
+          |
+    +-----+-----+
+    |           |
+  Vague       Specific
+  intuition   principle
+    |           |
+   Agent       Agent
+   guesses     executes
+   wrong       correctly
+
+  "It doesn't understand our codebase"
+  = "I don't understand my own judgment"
+#+end_example
+
+外化判断力的前提是你得先知道自己的判断是什么——这对做了十年工程的人也可能是挑战。
+
+* 迁移
+
+*个人知识管理*: 人们存信息但不存判断准则。存"这篇文章好"的链接无用；存"好文章的特征是 X、Y、Z"才是外化了 sensor。PKM 的失败模式与 harness 的失败模式同构：垃圾进，垃圾出，只是速度更快了。
+
+*教学设计*: 将惩罚从"延迟扩散"变为"即时可见"能改变学习行为——不需要说服学生"基础很重要"，只需要让跳过基础的代价立即显现。

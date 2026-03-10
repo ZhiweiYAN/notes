@@ -1,0 +1,158 @@
+#+title:      paper-embracing-modern-cpp-safely
+#+date:       [2026-02-28 Sat 09:03]
+#+filetags:   :read:xray:paper:
+#+identifier: 20260228T090324
+#+source:     https://www.bloomberg.com/company/stories/why-4-bloomberg-engineers-wrote-another-cplusplus-book/
+#+authors:    John Lakos, Vittorio Romeo, Rostislav Khlebnikov, Alisdair Meredith
+#+venue:      Book (Addison-Wesley, Dec 2021) / Bloomberg Tech Blog (Feb 2022)
+
+* PLAIN TALK
+
+C++ 自 2011 年起加入了大量新特性，但在彭博这样的金融大厂里，随意使用一个新特性可能在百万行代码的系统里埋下定时炸弹。这本书只问一个问题：哪些新 C++ 特性在大规模工程中用着放心，哪些用了会出事？
+
+答案：作者把 C++11/C++14 的每一个语言特性打上三种标签——安全、条件安全、不安全——给工程团队一张"踩雷地图"，让公司能有序地从老代码迁移到现代 C++，而不是赌运气。
+
+* LANDSCAPE
+
+#+begin_example
+C++ 现代化进程 & 指导性文献的演化
+
+  1998    C++98 发布 -- 语言稳定期开始
+  2003    C++03 小修
+    |
+    |  [~10年 相对停滞]
+    |
+  2011 ** C++11 *** 大爆炸 **
+    |       lambda / auto / rvalue ref / move semantics
+    |       constexpr / nullptr / range-for / ...
+    |       --> 特性太多，工程界懵了
+    |
+  2013    Scott Meyers "Effective Modern C++"
+    |       第一波"怎么用好 C++11/14"指南
+    |       侧重个人最佳实践，较少大规模工程视角
+    |
+  2014    C++14 (C++11 的小修大补)
+    |
+  2017    C++17 (结构化绑定、if constexpr、std::optional...)
+    |
+  2020    C++20 (Concepts, Modules, Coroutines -- 再次大爆炸)
+    |
+  2021 ** "Embracing Modern C++ Safely" [*THIS*]
+    |       -- 用 5 年以上生产经验回望 C++11/14
+    |       -- 企业/大规模视角，非个人风格指南
+    |       -- 限制: 只覆盖语言特性, 不含标准库
+    |         (std::unique_ptr 等被跳过是明显遗漏)
+    |
+  future  C++17/C++20 版本 (作者已宣布计划)
+#+end_example
+
+* NAPKIN FORMULA
+
+#+begin_example
++--------------------------------------------------------------+
+|                                                              |
+|   Feature Score = Productivity_Gain / Risk_at_Scale         |
+|                                                              |
+|   Score HIGH  & low training cost  --> Safe                  |
+|   Score HIGH  & needs expert use   --> Conditionally Safe    |
+|   Score LOW   (easy to misuse)     --> Unsafe                |
+|                                                              |
++--------------------------------------------------------------+
+#+end_example
+
+一个特性的"值得用程度" = 它带来的生产力提升 / 它在大规模代码库中的风险。
+分母（风险）包含：开发者误用概率、代码审查难度、维护成本、培训成本。
+
+* PROBLEM
+
+*痛点定义*: 企业工程团队面对 C++11/14 数十个新特性，不知道哪些该用、哪些要小心用、哪些坚决不碰——现有书籍要么太学术、要么只讲"怎么用"而不讲"什么时候不该用"。
+
+*前人困境*: Meyers 的《Effective Modern C++》和其他资料从个人编程风格出发给建议，默认读者是经验丰富的单个工程师。但大公司的现实是：数百名不同水平的工程师共同维护同一个巨大代码库，"这个特性很强大"和"这个特性在我们团队能安全使用"是两个截然不同的问题。没有书从"企业级风险管理"的角度系统评估每一个 C++ 特性。
+
+* INSIGHT
+
+*核心直觉*: 新特性的价值不是绝对的，而是相对于"使用它的团队和代码库"的。同一个特性（比如 lambda）在专家手里是利器，在初学者密集的大团队里是风险点。因此评估应该基于"业务风险"而非"技术优雅性"。
+
+*关键步骤*:
+1. *等待 5 年再写*: 只收录作者团队有 5 年以上生产使用经验的特性，用真实踩坑经历而非理论推断来定性每个特性的危险程度。
+2. *三级分类框架*: 对每个特性分析其 Use Cases（用途）、Potential Pitfalls（潜在坑）、Annoyances（恼人之处），然后给出 Safe / Conditionally Safe / Unsafe 的判定，并在每个判定中附上推理——不是"这样做"，而是"为什么这样做/不做"。
+
+* DELTA
+
+*vs SOTA*: 相比 Meyers《Effective Modern C++》，本书的差异在于：
+- 规模视角: 面向大型团队 & 遗留代码库迁移，而非个人风格优化
+- 系统覆盖: C++11/14 语言特性逐条分析（1300+ 页），而非精选最佳实践
+- 明确标"不要用": 专设 Unsafe 类别，敢于说某些特性不适合企业场景
+- 立场中立原则: "Facts, Not Opinions; Elucidation, Not Prescription"
+
+*新拼图*: 为工程界提供了一个"特性风险评估框架"的具体实例——证明可以用结构化方式把语言特性按业务风险分级，而不只是按"功能强弱"分级。这对后续 C++17/20 的企业采纳策略有示范意义。
+
+* CRITIQUE
+
+*隐形假设*:
+- 假设"业务风险 = 培训成本 + 误用概率"——批评者指出，这导致 lambda 和 range-for 这类实际上让代码更安全的特性被标为 Conditionally Safe，仅因为需要培训，逻辑有循环性
+- 假设语言特性和标准库可以完全分开评估——但实践中 std::unique_ptr（移动语义的核心使用场景）被完全排除，让 rvalue references 的安全性评估失去重要上下文
+- 假设 Bloomberg 的代码库特征（金融、超大规模、强合规）可以推广到其他企业——风险评级具有强烈的 Bloomberg 色彩
+
+*未解之谜*:
+- "Conditionally Safe"的"条件"在实践中如何落地？书中没有给出配套的团队能力评估方法
+- C++17/20 续集何时出版？随着这些标准的特性在业界积累 5 年经验，分级可能已发生变化
+- "Unsafe"特性（如 noexcept、final）被标危险，但没有足够讨论何时例外情况成立
+- 非标准术语"notionally trivially destructible"被引入，可能造成与正式标准术语的混淆
+
+* LOGIC FLOW
+
+#+begin_example
+  [ 问题 ]
+  大型企业 C++ 代码库迁移到 C++11/14
+  没有"风险视角"的系统指南
+       |
+       v
+  [ 洞见 ]
+  特性价值 = 收益 / (误用风险 x 规模)
+  不同团队/规模下，同一特性的"值"不同
+       |
+       v
+  [ 方法 ]
+  对每个 C++11/14 语言特性:
+  1. 描述语法 & Use Cases
+  2. 枚举 Pitfalls & Annoyances
+  3. 评估 Productivity_Gain & Risk_at_Scale
+       |
+       v
+  [ 分类 ]
+  Safe         --> 直接用
+  Cond. Safe   --> 培训后再用
+  Unsafe       --> 只在极特殊场景用
+       |
+       v
+  [ 结果 ]
+  1300 页"踩雷地图"
+  企业 C++ 迁移决策手册
+#+end_example
+
+* NAPKIN SKETCH
+
+#+begin_example
+              风险 (Risk at Scale)
+              ^
+         高   |  [Unsafe zone]
+              |  noexcept, final,
+              |  decltype(auto)...
+              |
+              |         [Conditionally Safe zone]
+         中   |         auto, lambda,
+              |         rvalue refs,
+              |         range-for...
+              |
+         低   |  [Safe zone]
+              |  override, nullptr,
+              |  static_assert...
+              +------------------------------------>
+              低            中            高
+                       生产力收益 (Productivity Gain)
+
+  对角线上方 = 风险 > 收益 --> 往 Unsafe 方向
+  对角线下方 = 收益 > 风险 --> 往 Safe 方向
+  对角线附近 + 需培训 --> Conditionally Safe
+#+end_example

@@ -1,0 +1,437 @@
+#+title:      paper-pi-minimal-agent
+#+date:       [2026-02-26 Thu 09:14]
+#+filetags:   :read:xray:paper:
+#+identifier: 20260226T091423
+#+source:     https://lucumr.pocoo.org/2026/1/31/pi/
+#+authors:    Armin Ronacher
+#+venue:      lucumr.pocoo.org (blog post)
+
+* PLAIN TALK
+
+大多数 AI 编程助手越做越复杂，工具越加越多。这篇文章说：你只需要四个工具（读、写、改、跑命令），
+让 Agent 自己给自己写扩展，反而比堆满功能的系统更强。OpenClaw 那周病毒式传播，
+Ronacher 借机讲清楚了它底层那个更值得关注的东西：Pi。
+
+* LANDSCAPE
+
+#+begin_example
+AI Coding Agents 演化时间线
+───────────────────────────────────────────────────────────────────────
+2023  |  早期 Copilot 式补全：单纯代码建议，无工具调用
+      |
+2024  |  Cursor / Aider / Devin：加入文件读写、终端工具
+      |  MCP (Model Context Protocol) 兴起：插件市场化，工具下载安装
+      |  Claude Code / GitHub Copilot Workspace：越来越重的内置功能
+      |  [趋势：功能堆叠，系统提示越来越长，MCP 工具越来越多]
+      |
+      |  <-- 关键转折：Mario Zechner 问"能不能反过来？"
+      |
+2026  |  [*THIS*] Pi (OpenClaw 内核)：4 个工具 + 自我扩展
+      |  最短系统提示 + 让 Agent 写代码来增加自己的能力
+      |  局限：尚未有大规模生产验证；自扩展的安全边界未明确讨论
+───────────────────────────────────────────────────────────────────────
+#+end_example
+
+* NAPKIN FORMULA
+
+#+begin_example
++----------------------------------------------------------+
+|                                                          |
+|   Power = Core(Read, Write, Edit, Bash)                  |
+|           + ask_agent_to_extend(task)                    |
+|                                                          |
+|   NOT: Power = sum(downloaded_MCP_plugins)               |
+|                                                          |
++----------------------------------------------------------+
+#+end_example
+
+Agent 的能力不靠"下载别人写好的插件"来累积，而是靠"让 Agent 现写代码"来扩展——
+能力从需求中涌现，而不是从仓库里安装。
+
+* PEOPLE
+
+文章涉及三个人，理清关系才能读懂行文逻辑：
+
+- *Peter*: 做了 OpenClaw，风格是 "sci-fi with a touch of madness"，是病毒式传播的那个
+- *Mario Zechner*: 做了 Pi，"very grounded"（脚踏实地），是本文真正的主角
+- *Ronacher*（作者）: 用 Pi 用上瘾，写这篇安利；叫自己的 Pi 实例为 "my clanker"
+
+思想传播链：Peter 的 vision → Mario 用 Pi 实现 → Ronacher 用 Pi → OpenClaw 建在 Pi 上。
+Pi 不是 OpenClaw 的副产品，是它的内核。
+
+* PROBLEM
+
+*痛点定义*: 现有 AI Agent 框架越做越重：系统提示臃肿、MCP 工具市场化、用户被迫维护
+外部依赖，真正的灵活性反而下降。
+
+*前人困境*: 大家默认"更多内置功能 = 更强 Agent"，走上了功能堆叠的路。MCP 让工具
+"可下载"，但下载来的工具是别人为通用场景写的，不贴合具体任务；而且工具越多，系统
+提示越长，模型注意力越分散。
+
+*架构层面的根本冲突*: MCP 工具在 session 开始时就固化进了系统上下文。中途改工具定义，
+要么清缓存，要么让 AI 对"同一个工具名前后行为不同"感到困惑。热重载和 MCP 的架构
+是根本性冲突，不是工程问题，是设计决策问题。
+
+* INSIGHT
+
+*核心直觉*: 与其预先塞满功能，不如给 Agent 一把"锤子"（Bash），让它在需要时自己
+打造工具。Agent 本身就会写代码，那为什么不让它写扩展来扩展自己？
+
+*关键步骤*:
+1. *极简核心*: 只保留 Read / Write / Edit / Bash，系统提示极短，让模型专注于任务
+   本身而非记住几十个工具的用法。
+2. *自我扩展替代插件市场*: 用户不从仓库安装扩展，而是指着一个已有的扩展说
+   "按那个做，但改成我要的样子"，Agent 去读、理解、改造，再热重载。
+3. *两类消息的 session 设计*: Session 文件里有两种消息——一种发给 AI，一种只给
+   扩展/系统用（不发给模型，或只发一部分）。这是扩展能持久化状态的底层基础。
+4. *树状 session*: 可在任意节点分支出子 session 做支线任务，回到主线时 Pi 自动
+   总结支线发生了什么，主线上下文不被污染。
+
+*一个重要的细节*: Pi 并不禁止下载扩展，完全支持。哲学上鼓励的是：即使用别人的，
+也是让 Agent 读懂再改一版，而不是黑箱安装。GitHub 上已有大量可用代码，从零造轮子
+并非 Pi 的本意——Pi 的立场是"带理解的复用"对"黑箱安装"：
+
+  黑箱安装 (MCP 哲学):       Pi 哲学:
+    下载安装，不知内部实现       Agent 读懂现有扩展
+    出问题无法定位               --> 按需求改一版
+    难以卸载 (见 Beads)         --> 热重载，立即可用
+                                 --> 不满意随时删
+
+中间那层"理解"是关键：Agent 读过代码后知道这个扩展做了什么、为什么这样做，
+改有依据，出问题能定位。黑箱安装跳过这层，省时但脆。
+
+* DELTA
+
+*vs SOTA*:
+- Claude Code / Cursor 等：系统提示数千词，内置工具十余个，MCP 生态依赖外部仓库
+- Pi：系统提示极短，工具仅 4 个，扩展由 Agent 按需生成，热重载，无需重启
+- 具体机制优势：树状 session（分支 + 回溯 + 自动摘要）；单次 session 内多模型混用；
+  自定义消息让扩展能持久化状态且不污染 AI 上下文
+
+*新拼图*: 提出了一个具体可操作的"自扩展 Agent"架构原型，证明"最小工具集 + 自写
+扩展"在实践中可行，而不只是概念。OpenClaw 的病毒式传播提供了一定规模的验证。
+
+* EXTENSIONS
+
+文章展示的五个扩展，每一个都是针对 Ronacher 具体工作流的补丁，没有一个是通用工具。
+
+**/answer**: 他不用 plan mode，喜欢 Agent 用自然语言提问，但回复里夹着多个问题时
+难以逐一回答。/answer 读取 Agent 上一条回复，提取所有问题，重新渲染成干净的输入框。
+本质是后处理器，不改变 Agent 行为，只改变用户看到的呈现。
+
+**/todos**: 任务存成 =.pi/todos/= 下的 markdown 文件，Agent 和用户都可操作。Sessions
+可以"认领"任务标记为 in-progress——哪个 session 在做哪件事是被追踪的。他特意把这个
+做成 LLM 工具（而非只是 CLI），因为任务管理需要 Agent 主动读写，而不只是人手动触发。
+这是文章里他唯一承认"给 LLM 加工具是对的"的场景。
+
+**/review**: 利用树状 session 的分支能力。开一个新子 session 作为干净的审查上下文，
+加载 git diff / 未提交变更 / remote PR，Agent 在不污染主 session 的情况下审查，
+输出问题列表，再带回主线修复。UI 模仿 Codex。Prompt 里写明他关心什么（如：必须
+标出新增依赖）——这是定制化审查，不是通用审查。
+
+**/control**: 让一个 Pi 实例给另一个发 prompt。他明确说"实验但不主动用"。有意思的
+是他强调"没有复杂的编排"——暗示他认为现有 multi-agent 框架过度设计了。
+
+**/files**: 列出 session 里所有被引用或修改的文件，可以：在 Finder 里显示 / VS Code
+里 diff / Quick Look 预览 / 直接塞进当前 prompt。=Shift+Ctrl+R= 快捷键直接 Quick
+Look 最近一次被提到的文件——他举的例子是 Agent 生成了 PDF 时按快捷键立刻预览。
+
+社区扩展：Nico 的 subagent 扩展；interactive-shell（让 Pi 自主跑交互式 CLI，
+在 TUI 里可观测地展示）。
+
+TUI 能力：spinners、progress bars、interactive file pickers、data tables、preview
+panes。Mario 在里面跑了 Doom——不是为了实用，是证明 TUI 框架的完备性上限。
+
+* CRITIQUE
+
+*隐形假设*:
+- 底层模型足够强，能可靠地"现写扩展代码"——对弱模型这条路可能失效
+- 用户愿意且有能力审查 Agent 自写的扩展代码（安全性依赖用户把关）
+- "极短系统提示"足够——没有讨论复杂场景下 Agent 是否需要更多内置上下文
+- slash command 和 skill 是两种机制，他正在把 slash commands 迁移成 skills，
+  说明两者有区别，但文章没有展开；哪种更合适尚在实验中
+
+*未解之谜*:
+- 自写扩展的安全边界在哪里？Agent 能给自己写多少权限？
+- 跨项目复用：扩展如何在不同项目间共享？每次都要重新生成吗？
+- 树状 session 的分支策略：什么时候分支、谁来决定合并，文章未说明
+- "技能是可抛弃的"这个观念对大多数用户是否现实——维护成本转移到了哪里？
+
+*隔离与能力的根本矛盾*: Pi/OpenClaw 有完整 Bash 权限，能碰到本机一切（文件、凭据、
+邮件、日历）。VM 或容器提供隔离，但与 OpenClaw"帮你做真实世界的事"的卖点直接冲突——
+装进 VM 后大多数能力消失，除非显式挂载所需权限，那又变成管理一堆权限边界。Cloudflare
+的 Moltworker（"self-hosted personal AI agent, minus the minis"）是在探索这个方向的
+已知尝试。更务实的折中是最小权限原则：Agent 跑在用户账户下，只开放实际需要的目录和
+服务，而不是给整台机器的访问权。
+
+*运行环境假设*: Pi 假设用户有一台普通开发机（有网络、有基本权限）。硬门槛是 Pi
+自身的运行时（OpenClaw 需要 Node.js 22+），缺少则无法启动。运行时之上的工具依赖
+缺失（如 python、uv）通常可自愈：Bash 命令报错后 Pi 可检测并通过 Bash 安装缺失
+依赖，这是 Pi 哲学的延伸——Agent 可以自举自己的运行环境。真正的限制是：需要
+sudo 权限的系统级安装、网络隔离环境、公司受限机器。Pi 不为这些场景设计。
+
+* CONTEXT: Comparable Tools
+
+Ronacher 在其他文章里对三个工具做过类比：
+
+- Amp (ampcode.com, Sourcegraph 团队): "Apple 或 Porsche"——精致，感觉是自己深度用过的人做的
+- Claude Code: "平价大众"——够用，实惠
+- Pi: "黑客的开源选择"——极简，可改造
+
+他喜欢 Amp 和 Pi 的原因有共同点：设计决策背后有真实使用经验，而不只是堆了个好看的 UI。
+这是他评价工具的核心标准——工具作者有没有自己踩过坑。
+
+* OPENCLAW
+
+OpenClaw = Pi 去掉 TUI（终端界面），接上聊天软件，作为后台守护进程跑在用户本地机器上。
+由 Peter Steinberger 创建，曾先后以 ClawdBot、MoltBot 的名字传播，病毒式增长后统一
+命名为 OpenClaw（145,000+ GitHub stars，20,000+ forks）。
+
+*架构*:
+
+#+begin_example
+用户的手机/电脑上的 WhatsApp / Telegram / Slack / Discord
+        |  发消息
+        v
+[OpenClaw 守护进程，跑在本地机器上]
+  macOS: launchd  /  Linux: systemd，开机自启
+        |
+        v
+[Pi 处理任务: Read / Write / Edit / Bash]
+        |  在本地机器上执行
+        v
+  浏览网页、读写文件、运行命令、发邮件、管日历...
+        |
+        v
+[结果通过消息平台返回给用户]
+#+end_example
+
+*具体参数*:
+- 安装: =npm install -g openclaw@latest=，注册成系统服务
+- 接入平台: 支持 50+ 个消息平台
+- LLM 自选: Claude / GPT / DeepSeek / 本地 Ollama，成本 $0 到 $150+/月
+- 数据: 会话历史存本地，跨 session 有持久记忆
+
+*和 Pi 的关系*: Ronacher 在文章里一句话说清楚——"That taken to the extreme is when
+you remove the UI and output and connect it to your chat. That's what OpenClaw does."
+能力是同一个 Pi，接口从程序员的 TUI 换成了普通用户已有的聊天软件。这也是为什么
+Pi 对非程序员受限，但 OpenClaw 不受限。
+
+*LLM 如何知道 Pi 有哪些工具*: Pi 在每次 API 请求里把工具定义随请求一起发给 LLM
+（name + description + parameters）。LLM 读到定义后，返回纯文字或工具调用指令。
+这是 LLM tool-calling API 的标准机制，工具在请求里是静态声明的。这也是 MCP 热重载
+难的根本原因：session 中途新增工具定义，LLM 会对"同一 session 里工具突然变了"感到
+困惑。Pi 的解法：少数扩展工具在 session 开始时注册固定；大多数自扩展写成 skill（文字
+prompt）或 Bash 可调用的脚本，绕开工具定义这条路，避免这个问题。
+
+*Pi 与远端 LLM 的交互方向*: 是 Pi 调用远端 LLM（单向），不是 LLM 调用 Pi。
+Pi 把"对话历史 + 工具定义"打包发给 LLM API，LLM 返回文字或工具调用指令（如"请执行
+Bash 命令 X"），Pi 在本地执行，把结果再发回 LLM。LLM 没有直接访问本地机器的能力，
+所有实际操作都发生在本地。这也是为什么 Pi 能在单次 session 里切换多个 LLM——
+会话状态和工具执行都在 Pi 手里，换 LLM 只是换了个"决策脑"。
+
+*"写代码"不是唯一工作方式*: Pi 的四个工具本身已覆盖大多数操作，Bash 可以直接跑
+系统命令（curl、git、cp...），不需要先写代码。"写代码"发生在两个场景：
+1. 自扩展时——用户要求新功能，Pi 写扩展、热重载
+2. 任务本身需要时——用户要一个脚本，Pi 写完直接跑
+OpenClaw 的日常用途（浏览网页、管邮件、查日历）大多数走 Bash 直调系统命令。
+写代码是能力上限，不是默认工作方式。
+
+* FOIL: Beads
+
+Beads 是 Steve Yegge 做的工具，专为 AI Agent 设计的持久化任务/记忆系统，本质是一个
+git-native issue tracker。文章两次提到 Beads，都是作为反面参照：
+
+- "despite my criticism of how Beads is implemented, giving an agent access to a to-do
+  list is a very useful thing"
+- "Even though I criticize Beads for its implementation..."
+
+*批评的焦点*: 240,000 行代码，核心功能是"管理 markdown 文件"。代码质量差，持续膨胀，
+复杂到"几乎不可能卸载"。
+
+*Pi 的对照答案*: =.pi/todos/= 下放几个 markdown 文件，Agent 和人都可直接读写，session
+可以认领任务。功能等价，实现极简，随时可删。
+
+Beads 是整篇文章论点的一个缩影：需求是真实的（Agent 需要 todo），但不应该用堆复杂度的方式解决。Beads 的膨胀轨迹，正是 Pi 刻意要避开的那条路。
+
+* PATTERNS
+
+从文章最后一段提炼出的几个使用模式，比扩展列表更有普适价值：
+
+*替换而非叠加*: 他把浏览器自动化的 MCP 整个替换成了用 CDP 的 skill。不是因为 MCP
+坏，而是直接用更自然。减法比加法更难，但这是 Pi 哲学的核心体现。
+
+*拦截器模式*: 写一个扩展拦截所有对 =pip= 和 =python= 的调用，重定向到 =uv=。用扩展
+做行为纠正，而不只是添加功能。相当于在 Agent 和系统之间加了一层强制规范层。
+
+*技能是可抛弃的*: 他会在不需要某个技能时直接删掉。技能是一次性工具，不是长期积累的
+资产。这与"下载安装"的心智模型完全不同。
+
+* ARCHITECTURE
+
+** 运行时结构
+
+#+begin_example
+                    [远端 LLM: Claude / GPT / DeepSeek / Ollama]
+                           ^               |
+              API 请求     |               | 返回: 文字 or 工具调用指令
+  (对话历史+工具定义)       |               v
+                    [本地 Pi 进程]
+                    /     |      \
+                   /      |       \
+                  v       v        v
+              [Read]  [Write]   [Edit]   [Bash]
+              [File]  [File]    [File]   [任意命令]
+                                            |
+                                     本地文件系统
+                                     系统命令
+                                     网络请求(curl)
+                                     代码执行
+#+end_example
+
+- Pi 调用 LLM（单向），LLM 不主动联系 Pi
+- LLM 通过返回工具调用指令间接操作本地机器，自身无直接访问权
+- 工具定义随每次 API 请求静态声明，LLM 据此知道可用工具及参数
+
+** Session 结构
+
+#+begin_example
+Session 文件
+  +---------------------------+
+  | 模型消息 (发给 LLM)        |  <-- 对话历史
+  +---------------------------+
+  | 自定义消息 (扩展/系统用)   |  <-- 不发给 LLM，或只发部分
+  +---------------------------+       用于扩展持久化状态
+
+Session 拓扑: 树状
+  [主线]
+    |
+    +---> [分支: 子任务/审查/修工具]
+    |              |
+    |         完成后回溯
+    +<--- [Pi 自动摘要分支内容，主线上下文不污染]
+#+end_example
+
+- 单次 session 内可混用多个 LLM（会话状态在 Pi，换 LLM 只换决策脑）
+- 扩展工具在 session 开始时注册，之后固定（中途改会让 LLM 困惑）
+- 大多数自扩展写成 skill 或 Bash 脚本，绕开工具定义，无此限制
+
+** 热重载循环
+
+#+begin_example
+用户: "帮我做一个 /todos 功能"
+        |
+        v
+Pi 写扩展代码  -->  热重载  -->  测试
+        ^                          |
+        |      报错/不满意          |
+        +---------------------------+
+                   |  满意
+                   v
+           新扩展可用，session 内立即生效
+#+end_example
+
+** 安全与隔离
+
+Pi/OpenClaw 持有完整 Bash 权限，能访问本机一切资源。三种部署姿态：
+
+| 姿态 | 隔离程度 | 能力 |
+|------|---------|------|
+| 裸机运行 | 无 | 完整（管邮件/日历/文件） |
+| 最小权限账户 | 中 | 受限于账户权限 |
+| VM / 容器 | 高 | 大幅受限，需显式挂载 |
+
+务实折中：最小权限原则，只开放实际需要的目录和服务。
+Cloudflare Moltworker 是探索受控托管方案的已知尝试。
+
+** 环境依赖与联网要求
+
+必须联网的部分：
+- 调用远端 LLM API（Claude / GPT / DeepSeek）
+- 安装时 =npm install=
+- 自扩展时按需安装缺失依赖（apt / pip / npm）
+- 任务本身涉及网页浏览、外部 API
+
+不需要联网的部分：
+- 文件读写、本地代码执行——纯本地操作
+- 已安装好的工具和扩展
+
+内网环境的出路：将"决策脑"换成本地 LLM（Ollama 或企业内网模型），联网硬依赖消失。
+代价是能力下降——本地模型通常弱于 Claude/GPT，自扩展可靠性随之降低（隐形假设：
+模型得足够强）。可行前提：有内网可访问的 LLM 服务 + 所有工具依赖提前预装。
+Pi"开箱即用"的优势在内网部署中会显著打折。
+
+内网还切断了 GitHub 访问，"带理解的复用"这层优势也随之消失：
+- 无法拉取现有扩展作为参考，无法安装 GitHub 上的依赖包
+- 出路：搭内网镜像仓库（GitLab/Gitea）预先同步常用扩展和依赖；
+  或在有网环境提前打包离线导入
+- 退化情况：真正从零写，能力上限退化为 LLM 的训练记忆
+
+内网部署的累积代价：本地 LLM + 预装依赖 + 私有代码仓库，三层都需要额外配置。
+不是不能用，但"开箱即用"这个核心优势基本消失。
+
+- 硬门槛: Pi/OpenClaw 自身的运行时（Node.js 22+），缺少则无法启动
+- 假设前提: 有网络、有基本权限的普通开发机；不为受限/离线/企业锁定环境设计
+
+* LOGIC FLOW
+
+#+begin_example
+[观察: 现有 Agent 越来越臃肿，MCP 工具固化在 session 开始]
+           |
+           v
+[核心约束: MCP 热重载 = 架构上不可能]
+           |
+           v
+[假设: 4 个基础工具 + Bash 可访问完整计算环境，已经足够]
+           |
+           v
+[架构设计: 两类消息(给AI / 给扩展) + 热重载 + 树状Session]
+           |
+    +------+------+
+    |             |
+    v             v
+[自扩展循环]    [树状工作流]
+写->热重载->测   分支->子任务->
+->再写->...      摘要->回主线
+    |             |
+    +------+------+
+           |
+           v
+[结果: 扩展贴合任务、可抛弃、无需安装]
+           |
+           v
+[极致形态: 去掉 UI -> 接到聊天频道 = OpenClaw]
+#+end_example
+
+* NAPKIN SKETCH
+
+#+begin_example
+传统方案:                    Pi 方案:
+
+  [用户]                       [用户]
+    |                            |
+    v                            v
+[Agent Core]                 [Agent Core]
+ + tool_A                     Read
+ + tool_B                     Write
+ + tool_C                     Edit
+ + tool_D  <-- MCP 下载        Bash  <-- 4个够了
+ + tool_E                       |
+ + ...                          | "帮我写个 /todos"
+    |                           v
+    v                    [Agent 现写代码 + 热重载]
+[通用、不贴合、难热重载]          |
+                                 v
+                          [精准贴合、可随时抛弃]
+
+
+树状 Session:
+
+  [主线 session]
+       |
+       +---> [分支: 修工具/审查代码]
+       |              |
+       |         (完成后)
+       |              |
+       +<--- [摘要合并，主线上下文未污染]
+#+end_example

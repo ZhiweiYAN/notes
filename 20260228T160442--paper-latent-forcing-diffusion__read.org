@@ -1,0 +1,373 @@
+#+title:      paper-latent-forcing-diffusion
+#+date:       [2026-02-28 Sat 16:04]
+#+filetags:   :read:xray:paper:
+#+identifier: 20260228T160442
+#+source:     https://arxiv.org/abs/2602.11401
+#+authors:    Alan Baade, Eric Ryan Chan, Kyle Sargent, Changan Chen, Justin Johnson, Ehsan Adeli, Li Fei-Fei
+#+venue:      arXiv preprint (Feb 2026)
+
+* PLAIN TALK
+
+图像生成模型通常面临一个两难：要么把图像压缩成小的"潜在码"（latent）再生成（快但丢失信息），要么直接在像素空间生成（不丢信息但训练慢、质量差）。这个领域长期被一个假设困住：压缩和生成质量之间必须权衡。
+
+这篇论文说：这个权衡是假命题。关键不在于"压不压缩"，而在于"生成顺序"。他们让模型同时处理潜在表示（高层结构）和像素（细节），但给两者安排不同的去噪时间——先让结构成形，再让细节跟上。潜在表示只是个"草稿本"，推理结束时被扔掉，最终输出纯像素。结果：在 ImageNet-256 上打破了像素空间扩散生成的 SOTA，FID 比之前最好方法改善 1.9×，而且不需要任何信息压缩。
+
+* LANDSCAPE
+
+#+begin_example
+图像扩散生成模型的发展时间线
+
+  2020   DDPM -- 直接在像素空间做扩散
+            高质量，但像素维度高，训练极慢
+              |
+  2022   LDM (Stable Diffusion) *** 关键转折 ***
+            [把图像先压缩成 latent，在 latent 空间扩散]
+            --> 效率大幅提升，但引入了 encoder/decoder，
+                整体不再端到端，压缩会丢失信息
+              |
+  2023   DiT (Diffusion Transformer)
+            [用 Transformer 替代 U-Net 做扩散]
+            --> 成为主流架构，但仍在 latent 空间
+              |
+  2024   REPA / JiT *** 第二个转折 ***
+            [在像素空间扩散中加入预训练表示对齐]
+            --> 用特征蒸馏弥补像素空间训练的低效
+            --> 但蒸馏和生成顺序的贡献被混在一起
+              |
+  2026   [*THIS*] Latent Forcing
+            [同时处理 latent + pixel，用独立噪声时间表]
+            [控制生成顺序：latent 先去噪，pixel 后跟上]
+            -- 局限: 只在 ImageNet-256 上验证
+                     文本条件生成（T2I）未测试
+                     最优 latent 选择标准未理论化
+#+end_example
+
+* NAPKIN FORMULA
+
+#+begin_example
++------------------------------------------------------------------+
+|                                                                  |
+|  关键公式：SNR(latent) >> SNR(pixel)                             |
+|                                                                  |
+|  SNR = 信噪比，越高表示该模态被"去噪"得越多（越接近真实）        |
+|                                                                  |
+|  在同一生成步骤里：                                               |
+|    latent（结构）的信噪比 >> pixel（细节）的信噪比               |
+|    --> latent 先成形（先画草稿）                                  |
+|    --> pixel 基于已成形的 latent 补充细节（再填细节）             |
+|                                                                  |
+|  推理完成：丢弃 latent，只保留 pixel                             |
+|                                                                  |
++------------------------------------------------------------------+
+#+end_example
+
+时间表偏移量用一个简单函数控制：f_alpha(t) = t^alpha / (1 + (alpha-1)*t)，alpha 越大，latent 越"超前"于 pixel 去噪。
+
+* PROBLEM
+
+*痛点定义*: 像素空间扩散生成质量差（训练收敛慢），潜在空间扩散有信息损失且不是端到端优化——两个方向都有缺陷，领域被"重建-生成权衡"困住了。
+
+*前人困境*: 所有人都在问"用什么 tokenizer（编码器）才能同时保留重建质量和生成速度"，但这是一个假问题。真正的问题是生成顺序——模型需要先处理高层结构、再处理低层细节，而不是同时以相同速度去噪所有内容。没人把"生成顺序"当作独立的设计变量来研究。
+
+* INSIGHT
+
+*核心直觉*: 画画是先画轮廓再填色，不是全画布同时推进。如果给"结构信息"（latent）和"细节信息"（pixel）分配不同的去噪速度，让结构先成形，模型就有了一个自然的"脚手架"——先在脚手架上建构，再填充细节，脚手架（latent）最后被拆除。
+
+*关键步骤*:
+1. *独立噪声时间表*: 给 latent 和 pixel 分配独立的时间变量 t_latent 和 t_pixel，让 latent 的信噪比（SNR，表示该模态被去噪的程度）始终高于 pixel，实现"latent 先行"的生成顺序。架构改动极小：只增加一个时间嵌入 MLP（参数量增加约 0.5%），token 数不变。
+2. *草稿本机制（训练时保留、推理时丢弃）*: latent 在训练中参与所有计算（帮助 pixel 的去噪），但在推理输出时被完全丢弃——它是中间计算的"脚手架"，不是最终输出的一部分。这样既保留了生成顺序的好处，又避免了解码步骤和信息损失。
+
+* DELTA
+
+*vs SOTA* (ImageNet-256，无条件生成，FID-50K 未引导，值越小越好):
+- JiT 基线：25.18
+- JiT + REPA（特征蒸馏）：18.60
+- LF-DiT（本文，DINOv2 latent）：9.76
+相比 REPA 改善 1.9×，相比 JiT 改善 2.5×。
+
+*新拼图*: 证明"重建-生成权衡"（reconstruction-generation tradeoff）不是必然的约束，而是生成顺序没有被正确设计的结果。本文是 ImageNet-256 上"压缩最少"的方法（6 floats/pixel，而非高度压缩的 latent），却达到了最好的 FID——打破了"压缩越多生成质量越好"的隐含假设。此外，证明了特征蒸馏（REPA）的收益和生成顺序的收益是独立的、可叠加的两个来源。
+
+* CRITIQUE
+
+*隐形假设*:
+- 假设 DINOv2 特征是好的 latent 选择——实验中 Data2Vec2（只训练 150 epochs 的弱模型）竟然优于 DINOv2，这个反直觉的发现没有充分解释，暗示最优 latent 选择标准尚不清楚
+- 假设"latent 先行"是最优生成顺序——这是实验发现的，但缺乏理论解释，也没有探索其他顺序的边界
+- 假设 ImageNet-256 的结论能推广到文本条件生成（T2I）——类别条件和文本条件在任务复杂度上有质的差异，未验证
+
+*未解之谜*:
+- 文本到图像生成（T2I）中是否同样有效？文本条件引入了跨模态对齐问题
+- latent 推理时参与多少步是最优的？（目前是全程参与，但也许部分参与更好）
+- 为什么弱的 Data2Vec2 特征作为 latent 比强的 DINOv2 特征更好？这个发现的含义未被充分挖掘
+- 能否推广到视频生成？视频有时序维度，生成顺序的设计空间更大
+
+* LOGIC FLOW
+
+#+begin_example
+  [ 问题 ]
+  像素空间生成：质量好但训练慢
+  潜在空间生成：效率高但信息损失
+  现有方法：在两者间权衡，接受缺陷
+       |
+       v
+  [ 重新提问 ]
+  "压缩多少"不是关键，"生成顺序"才是关键
+  先画结构，再填细节 --> 用时间表偏移实现
+       |
+       v
+  [ 方法：Latent Forcing ]
+  同时处理两个模态：
+    latent（DINOv2 特征）+ pixel（原始图像）
+  给两个模态分配独立噪声时间表：
+    SNR(latent) >> SNR(pixel)
+    --> latent 在 pixel 之前去噪（先有结构）
+       |
+       v
+  [ 训练 ]
+  联合优化两个去噪目标（各有独立损失函数）
+  latent 参与计算，指导 pixel 的去噪
+       |
+       v
+  [ 推理 ]
+  latent 全程参与 --> 推理结束时丢弃
+  输出：纯像素图像，无压缩，无解码步骤
+       |
+       v
+  [ 结果 ]
+  ImageNet-256 FID: 9.76
+  vs REPA: 18.60 (-48%)
+  vs JiT:  25.18 (-61%)
+  最少压缩 + 最好质量：打破重建-生成权衡假设
+#+end_example
+
+* 关于 DINOv2 特征的理解
+
+** latent 比原图"大"的原因
+
+DINOv2 不输出文本，输出的是纯数字向量。每个 14×14 像素块映射到 768 维浮点数向量（768 > 196），所以每像素的浮点数比 RGB 多。"大"是因为用高维向量描述每个区域的语义，而不是压缩存储像素值。
+
+#+begin_example
+传统压缩（VAE latent）：用更少的数字，尽量保留像素精确值
+DINOv2 特征：         用更多的数字，描述语义结构，主动放弃像素精确值
+#+end_example
+
+** 两种向量空间的区别
+
+#+begin_example
+像素空间：   坐标轴 = 颜色通道（R, G, B），有直接物理含义
+             "这个位置红色值 0.73，绿色 0.45，蓝色 0.12"
+
+DINOv2 空间：坐标轴 = 训练出来的抽象维度，无直接物理含义
+             "这个位置特征是 [0.23, -1.47, ...]"
+             距离近 = 语义相似，距离远 = 语义不同
+#+end_example
+
+"语义"不是额外加进去的，而是这个向量空间的几何结构本身。
+
+** 向量空间坐标对人类不可直读
+
+神经网络学出来的向量空间，坐标轴没有人类可读的含义——第 47 维是什么，没人知道。它是训练过程中自发涌现的，不是人类设计的。
+
+这带来一个根本性的张力：
+
+#+begin_example
+人类理解世界的方式：  概念、语言、因果  --> 可解释、可组合
+神经网络表示世界的方式：高维向量、距离、方向 --> 不可直读、但有效
+#+end_example
+
+虽然单个坐标无法理解，但向量空间的*结构*部分可以理解：
+
+#+begin_example
+"国王" - "男人" + "女人" ≈ "女王"
+#+end_example
+
+这个关系人类能理解，但它从坐标的线性运算里浮现，没有哪个坐标直接编码了"王权"。
+
+*结论*: 神经网络的向量空间，坐标对人类不透明，但坐标之间的关系和结构部分对应人类可理解的概念。理解它需要在"关系"层面读，而不是在"坐标值"层面读。这是可解释性（interpretability）研究的核心难题。
+
+** 训练与推理的不对称：latent 的角色
+
+*训练时*：模型同时看到两样东西：
+
+#+begin_example
+真实图像 --[DINOv2]--> 真实 latent 特征
+                              |
+                              | 加噪（t_latent 时刻）
+                              v
+模型输入: [带噪 latent,  带噪 pixel]
+          SNR 高（先去噪）  SNR 低（后去噪）
+
+监督信号：latent 来自真实图像的 DINOv2 特征
+模型学到：什么样的 latent 对应什么样的图像结构
+#+end_example
+
+*推理时*：没有真实图像，latent 从纯噪声生成：
+
+#+begin_example
+开始: [纯噪声_latent,  纯噪声_pixel]
+         |                   |
+         | 去噪（快）         | 去噪（慢）
+         v                   v
+步骤1: [半清晰 latent,   几乎还是噪声_pixel]
+         |
+         | latent 给 pixel 提供结构参考
+         v
+步骤2: [更清晰 latent,   开始有结构_pixel]
+         ...
+结束: [生成的 latent（丢弃）,  生成的像素（保留）]
+#+end_example
+
+推理时的 latent 不是从真实图像提取的，而是模型自己从噪声里生成的——它生成一个"合理的结构草稿"，用这个草稿指导像素的细化。
+
+*为什么 latent 最终被丢弃*：latent 是施工时的脚手架，建筑完成后拆掉，最终交付的是建筑本身（像素）。
+
+*训练-推理不对称的逻辑*：
+
+#+begin_example
+训练时 latent：来自真实图像的 DINOv2 特征（有监督）
+推理时 latent：从纯噪声生成（模型自己产生）
+
+不矛盾——正因为训练时用真实 latent 监督，
+模型才学会了"如何生成合理的 latent"，
+推理时才能从噪声还原出有意义的结构。
+（类比语言模型：训练时用真实文本监督，推理时自己生成）
+#+end_example
+
+** 如何让 latent 去噪更快：时间表设计
+
+*核心思路*：在同一推理步骤里，给 latent 和 pixel 用不同的去噪进度 t。
+
+*方式一：直接给两者不同的时间进度*
+
+#+begin_example
+扩散模型的时间 t：
+  t = 1.0：纯噪声（SNR 约 0）
+  t = 0.5：一半噪声
+  t = 0.0：完全干净
+
+推理步骤 k：
+  pixel  用 t = 0.6  （还有 60% 噪声）
+  latent 用 t = 0.9  （只剩 10% 噪声）
+
+latent 的 t 始终 > pixel 的 t --> latent 始终更干净
+#+end_example
+
+*方式二：把 latent 信号放大（等价但更直觉）*
+
+把 latent 乘以放大系数 alpha：
+
+#+begin_example
+信噪比 SNR = 信号^2 / 噪声^2
+放大后 SNR = (alpha * 信号)^2 / 噪声^2 = alpha^2 * 原 SNR
+
+信号放大 alpha 倍，SNR 提升 alpha^2 倍。
+等效于 latent 自带"更强的信号"，同样的噪声对它影响更小。
+#+end_example
+
+*两种方式等价*：论文证明放大信号 = 平移时间表：
+
+#+begin_example
+把 latent 乘以 alpha
+  等价于
+把 latent 的时间 t 替换为：
+  f_alpha(t) = t^alpha / (1 + (alpha-1) * t)
+
+alpha 越大 --> f_alpha(t) 越靠近 1（越接近"已去噪"端）
+实验中 alpha = 9 效果好
+#+end_example
+
+可视化：
+
+#+begin_example
+SNR
+ ^
+ |      latent (alpha=9) /
+ |                      /
+ |         latent (alpha=3) /
+ |                         /
+ |              pixel /
+ +--0.0----------0.5----------1.0--> t
+
+同一时刻 t，alpha 越大，SNR 越高，latent 越干净。
+#+end_example
+
+*训练时的采样*：t_latent 和 t_pixel 独立采样，实验发现 p_latent = 0.4（40% 步骤优化 latent 去噪，60% 优化 pixel 去噪）效果最优。
+
+** 输出向量与标准答案：为什么模型知道自己对不对
+
+模型输出 [v_latent, v_pixel] 两个向量——这是两个"去噪方向"，分别告诉模型：latent 应该往哪个方向走才能变干净，pixel 应该往哪个方向走才能变干净。
+
+*这是监督学习。标准答案是已知的。*
+
+原因：是我们自己加的噪声。既然噪声是我们加的，我们就知道"真正的去噪方向"是什么。
+
+#+begin_example
+训练数据准备：
+  拿一张真实图像 x（和对应的真实 latent z = DINOv2(x)）
+  随机采样噪声：epsilon_x, epsilon_z
+  加噪：
+    x_noisy = alpha_t * x + sigma_t * epsilon_x   （带噪像素）
+    z_noisy = alpha_t * z + sigma_t * epsilon_z   （带噪 latent）
+
+  真实去噪方向（flow matching 公式，v = 干净信号 - 噪声）：
+    v_pixel_true  = x - epsilon_x   （真实像素的去噪方向）
+    v_latent_true = z - epsilon_z   （真实 latent 的去噪方向）
+#+end_example
+
+模型看到 [z_noisy, x_noisy]，输出 [v_latent_pred, v_pixel_pred]，然后和标准答案比较：
+
+#+begin_example
+损失函数：
+  Loss = lambda_latent * || v_latent_pred - v_latent_true ||^2
+       + lambda_pixel  * || v_pixel_pred  - v_pixel_true  ||^2
+
+  两个损失独立计算，权重 lambda 控制各自的重要程度。
+#+end_example
+
+*模型如何区分 v_latent 和 v_pixel？*
+
+不是靠两个独立的头（head），而是靠 token 位置：
+
+#+begin_example
+Transformer 的输入序列：
+  [ latent_token_1, latent_token_2, ..., latent_token_N,   <- 前 N 个位置
+    pixel_token_1,  pixel_token_2,  ..., pixel_token_M ]   <- 后 M 个位置
+
+输出序列同样按位置分割：
+  前 N 个输出 --> v_latent_pred
+  后 M 个输出 --> v_pixel_pred
+#+end_example
+
+同一个 Transformer 处理所有 token，但通过位置就能分开两个模态的预测结果——不需要任何额外的路由机制。
+
+*直觉总结*：训练本质上是教模型"如果看到这样的噪声混合，应该往哪个方向走才能同时还原 latent 结构和像素细节"。因为噪声是我们自己加的，标准答案始终已知，所以这个监督信号是精确的。
+
+* NAPKIN SKETCH
+
+#+begin_example
+  核心意象：latent 是脚手架，pixel 是建筑
+
+  时间步 t=1.0 (纯噪声)       时间步 t=0.0 (干净图像)
+  |                            |
+  v                            v
+  latent: [纯噪声]--去噪快-->[结构清晰]--丢弃-->  x
+  pixel:  [纯噪声]--去噪慢------------->[细节完整]--> 输出
+
+  在任意时刻：
+  latent 的信噪比 >> pixel 的信噪比
+  latent 告诉 pixel："这里应该是猫的轮廓"
+  pixel 在此基础上补充："毛发纹理、光影细节"
+
+  最终输出：只有 pixel（无压缩，端到端）
+            latent 只是中间的计算工具
+
+  SNR 随时间的变化：
+  SNR
+   ^
+   |  latent /
+   |        /   pixel /
+   |       /         /
+   |      /         /
+   +-----|---------|-----> t（从 1 到 0）
+         t_L       t_P
+   同一时刻，latent 的 SNR 总是高于 pixel 的 SNR
+#+end_example

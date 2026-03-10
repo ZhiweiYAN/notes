@@ -1,0 +1,146 @@
+#+title:      paper-green-learning-introduction-examples
+#+date:       [2026-02-15 Sun 19:40]
+#+filetags:   :read:xray:paper:
+#+identifier: 20260215T194047
+#+source:     https://arxiv.org/abs/2210.00965
+#+authors:    C.-C. Jay Kuo, Azad M. Madni
+#+venue:      Journal of Visual Communication and Image Representation, 2022
+
+* PLAIN TALK
+
+深度学习模型又大又费电，训练一次要烧掉大量碳排放，而且没人能解释它为什么做出某个决定。这篇论文提出了"绿色学习"——一套用统计方法（而非反向传播）搭建的轻量机器学习框架。它能用几百KB的模型达到深度学习几十MB模型差不多的效果，而且每一步都可解释。
+
+* LANDSCAPE
+
+#+begin_example
+  2012        2016-17        2018-19         2020-21         2022
+    |            |              |               |               |
+    v            v              v               v               v
+
+  AlexNet    Sign confusion   Saab/Saak      PixelHop/       [*THIS*]
+  (深度学习    problem 被发现    Transform      PixelHop++      Green Learning
+   爆发,      (PCA做卷积滤波    (用PCA替代      (级联多层子空间   综述论文 <===
+   GPU时代)    时正负号混乱)     卷积+激活函数)   学习,应用落地)
+
+  -----------------------------------------------------------------------
+  主线: 深度学习一路狂飙, 模型越来越大 (ResNet->BERT->GPT)
+  -----------------------------------------------------------------------
+  支线(本文): 反其道而行, 用统计工具替换反向传播, 追求轻量+透明
+  -----------------------------------------------------------------------
+  局限: 目前仅在视觉任务上验证, 无法处理 NLP/生成式任务
+        性能"接近"但通常未超过 DL, 架构设计仍需领域知识
+#+end_example
+
+* NAPKIN FORMULA
+
+#+begin_example
++----------------------------------------------------------+
+|                                                          |
+|   GL = Saab(无监督降维) + DFT(有监督选特征) + XGBoost(分类)|
+|                                                          |
+|   效果 ~ 深度学习,  模型大小 < 1/50,  完全可解释           |
+|                                                          |
++----------------------------------------------------------+
+#+end_example
+
+绿色学习就是把深度学习的三个核心步骤（特征提取、特征筛选、分类决策）都换成经典统计方法，砍掉反向传播，逐模块独立优化。
+
+* PROBLEM
+
+*痛点定义*: 深度学习模型巨大（数十MB到数GB）、训练耗能高、决策过程黑箱不可解释，无法部署在移动端/边缘设备，也无法满足对透明性有要求的场景（如医疗、安全）。
+
+*前人困境*: 经典机器学习（SVM、随机森林）需要人工设计特征，效果远不如深度学习。深度学习虽强，但完全依赖端到端反向传播，模型压缩（剪枝、蒸馏）只能缓解但不能根治大模型的能耗和不可解释问题。没有人系统性地用纯统计方法构建一个"前馈式"的完整学习流水线来替代深度网络。
+
+* INSIGHT
+
+*核心直觉*: 深度神经网络的每一层本质上在做两件事——提取空间特征和降维。这两件事完全可以用经典统计工具（PCA 的变体）来完成，不需要反向传播。如果把"学习"拆成独立的小模块，每个模块用最简单的统计方法局部优化，拼在一起就能达到深度网络的效果，而且每步都透明可查。
+
+*关键步骤*:
+1. *Saab 变换（子空间近似加偏置调整）*: 用 PCA 提取局部空间特征，加一个直流分量（DC kernel）来解决训练和测试数据均值不一致的问题。像搭积木一样多层级联——先看小邻域（如 3x3），再看更大邻域，逐层扩大"视野"，替代卷积神经网络的多层卷积。不需要反向传播，每层独立计算。
+2. *DFT/RFT 特征筛选（判别特征测试/相关特征测试）*: 从 Saab 变换产生的大量特征中，用信息熵（分类任务）或均方误差（回归任务）逐维度评估哪些特征对判断有用，自动找到"拐点"砍掉无用特征。这一步用标签信息指导，把特征维度压缩到极小，避免了深度学习中隐式的特征冗余。
+
+* DELTA
+
+*vs SOTA*: 在多个视觉任务上接近深度学习效果，但模型小 50-100 倍。典型案例：Deepfake 检测用 238K 参数达到 97%+ 准确率（深度方法用 23-55M 参数）；图像质量评估模型仅 1.9MB（深度方法 55-236MB）；点云配准模型 200KB（深度方法 630KB-21MB）且在未见类别上误差仅为对手的 1/4。图节点分类在极低标注率（每类 1 个标签）下准确率 82.46%，远超 GCN 的 64.42%。
+
+*新拼图*: 系统性地证明了"不用反向传播也能做深度学习级别的视觉任务"，并给出了完整的模块化方法论。这不是单个技巧，而是一整套替代范式：无监督特征提取（Saab）、有监督特征筛选（DFT/RFT）、决策学习（SLM/XGBoost）三级流水线。
+
+* CRITIQUE
+
+*隐形假设*:
+- 假设任务的特征可以通过局部空间邻域逐层扩展来捕获。这对图像、点云等具有空间局部性的数据成立，但对序列数据（语言、时间序列）或图结构数据中的长距离依赖，这个假设可能不成立。
+- 假设特征维度之间是近似独立的，DFT/RFT 逐维度评估。如果判别信息存在于特征的组合交互中（如 XOR 类型的关系），逐维度筛选会遗漏。
+- "接近深度学习效果"的比较多在中小规模数据集上进行。在 ImageNet 级别的大规模任务或需要复杂语义理解的任务上，差距可能更大。
+
+*未解之谜*:
+- 能否推广到自然语言处理、语音识别等非视觉领域？论文没有给出任何非视觉任务的实验。
+- 多层 Saab 变换的层数和邻域大小如何自动确定？目前仍需手动设计架构。
+- 在大规模数据（百万级样本）上，Green Learning 的训练效率优势是否仍然成立？PCA 本身在超大数据上也有计算瓶颈。
+- 2022 年后大语言模型（GPT、LLaMA）席卷整个 AI 领域，Green Learning 在生成式任务上完全没有着力点，其"替代范式"的定位面临挑战。
+
+* LOGIC FLOW
+
+#+begin_example
+  +------------------+
+  | Raw Input        |
+  | (image, point    |
+  |  cloud, graph)   |
+  +--------+---------+
+           |
+           v
+  +--------+---------+     Stage 1: Unsupervised
+  | Saab Transform   |     (no labels needed)
+  | Layer 1: 3x3     +---> PCA on local patches
+  | Layer 2: 5x5     |     --> multi-scale features
+  | Layer 3: ...     |     --> hundreds of dimensions
+  +--------+---------+
+           |
+           v
+  +--------+---------+     Stage 2: Supervised
+  | DFT / RFT        |     (uses labels)
+  | Feature Selection +---> test each dimension
+  |                   |     --> keep discriminant ones
+  |                   |     --> drop from hundreds
+  +--------+---------+         to tens of features
+           |
+           v
+  +--------+---------+     Stage 3: Supervised
+  | Classifier        |     (uses labels)
+  | (XGBoost / SLM)  +---> partition feature space
+  |                   |     --> final prediction
+  +--------+---------+
+           |
+           v
+  +------------------+
+  | Output           |
+  | Model: ~200KB    |
+  | Accuracy: ~DL    |
+  | Explainable: Yes |
+  +------------------+
+
+  KEY: No backpropagation anywhere.
+       Each stage optimized independently.
+#+end_example
+
+* NAPKIN SKETCH
+
+#+begin_example
+      Deep Learning                    Green Learning
+  +------------------+            +------------------+
+  |  Conv Layer 1    |            |  Saab Layer 1    |
+  |  Conv Layer 2    |            |  Saab Layer 2    |
+  |  ...             |            |  ...             |
+  |  Conv Layer N    |            |  Saab Layer N    |
+  |  FC Layers       |            |  DFT Select      |
+  |  Softmax         |            |  XGBoost         |
+  +------------------+            +------------------+
+  Trained by:                     Trained by:
+  Backpropagation                 Independent PCA
+  (end-to-end)                    (module-by-module)
+
+  Size: ~50 MB                    Size: ~0.2 MB
+  Explainable: No                 Explainable: Yes
+  GPU required: Yes               GPU required: No
+
+        "Same destination, different vehicle"
+#+end_example

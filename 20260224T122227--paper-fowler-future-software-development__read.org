@@ -1,0 +1,235 @@
+#+title:      paper-fowler-future-software-development
+#+date:       [2026-02-24 Tue 12:22]
+#+filetags:   :read:xray:paper:
+#+identifier: 20260224T122227
+#+source:     https://martinfowler.com/bliki/FutureOfSoftwareDevelopment.html
+#+authors:    Martin Fowler (curator); Rachel Laycock; Laura Tacho; Camille Fournier; Margaret-Anne Storey; Adam Tornhill; Stephen O'Grady
+#+venue:      martinfowler.com (bliki + 4x fragment posts; Feb 4/9/13/18, 2026)
+
+* PLAIN TALK
+
+五十位软件工程领域的资深人士，在 Agile 宣言发布 25 周年之际聚在一起讨论了三天：
+AI 到底在把软件开发变成什么？他们没有产出新宣言，
+但达成了一个共识：AI 不只是让你写代码更快——
+它正在重构"理解代码"这件事本身，同时把认知负担从生产转移到监督，
+让生产力提升和认知债务积累同时发生。
+
+* LANDSCAPE
+
+#+begin_example
+  Software Development Epistemology: Who Understands What?
+  =========================================================
+
+  [2001]  Agile Manifesto
+          Individuals & interactions over processes & tools
+          Working software over comprehensive documentation
+              |
+  [2005-2015]  TDD / CI / CD / Pair Programming
+               Human-readable code + human understanding as first class
+               "You must understand what you're committing"
+                   |
+  [2017-2021]  GitHub Copilot era begins
+               "AI helps you write faster" -- understanding still assumed
+                   |
+  [2022-2023]  ChatGPT / Claude / GPT-4
+               LLMs can write entire modules
+               First cracks: "do you understand what the AI gave you?"
+                   |
+  [2024-2025]  Agentic coding (Cursor, Claude Code, Devin)
+               AI writes, humans review -- or don't
+               "Cognitive debt" term emerges
+                   |
+  [Feb 2026]  <=========== [*THIS RETREAT*] =============>
+              50 experts, 1.5 days, Open Space format
+              Core question: epistemology of software is changing
+              What IS understanding when AI writes code you didn't?
+
+  Limits of THIS moment:
+  - No consensus on solutions (explicitly: no new manifesto)
+  - Token economics opaque (costs unknown for next 2 years)
+  - Security largely unaddressed in discussions
+  - Mid-level developers: most at risk, no clear path
+#+end_example
+
+* NAPKIN FORMULA
+
+#+begin_example
++----------------------------------------------------------+
+|                                                          |
+|   Productivity_gain - Cognitive_debt_accumulated         |
+|   = Net value of AI adoption                             |
+|                                                          |
+|   ...and nobody knows the sign of this yet               |
+|                                                          |
++----------------------------------------------------------+
+#+end_example
+
+AI 让你今天交付得更快（分子增加），但同时让团队对系统的理解变浅
+（分母增加）。净值取决于哪边增长更快——目前没人有答案。
+
+* PROBLEM
+
+*痛点定义*: AI 提高了生产力，同时系统性地侵蚀了开发者对自己所建系统的理解，
+而这两件事同时发生、难以分离。
+
+*前人困境*:
+
+Agile/TDD 时代默认"写代码 = 理解代码"。结对编程要求解释，
+解释本身就是理解的验证机制。AI 生成代码把这个等号打断了：
+代码存在，但理解可以不存在。更麻烦的是：
+- 短期内看不出差异（代码跑通了，测试也过了）
+- 危险在"没人能解释为什么这么设计"时才爆发
+  （Margaret-Anne Storey 的学生案例：不是代码乱，是设计决策失忆）
+
+* INSIGHT
+
+*核心直觉*: AI 把软件开发从"生产问题"变成了"监督问题"——
+难点不再是"怎么写代码"，而是"怎么验证、理解、和维护 AI 写的代码"。
+这需要完全不同的技能组合和工具。
+
+*关键步骤*:
+
+1. *认知债务的可见化*: Fowler 提出"认知债务"（cognitive debt）——
+   类比技术债，但指的是团队对代码和领域的无知积累。
+   关键洞见：技术债是代码质量问题，认知债是人的问题；
+   AI 会大量产生后者而不产生前者，传统指标（代码覆盖率、CI 绿灯）检测不到它。
+
+2. *代码健康度成为 AI 效能的乘数*: Adam Tornhill 的研究发现，
+   AI 在健康代码库上重构效果好 30%，在不健康代码库上缺陷风险非线性增加。
+   结论：同样的 AI 工具，在好代码库上是加速器，在烂代码库上是放大器——
+   放大的是缺陷，不是生产力。
+
+* DELTA
+
+*vs SOTA*: 这不是学术论文，但相比已有的"AI 提升效率"叙事，增量是：
+
+- 比"AI 帮你写代码更快"更深：问的是"写代码这件事的认知意义是什么"
+- 比"AI 会取代程序员"更精确：取代的是中级开发者，
+  初级（熟悉 AI 工具）和高级（拥有判断力）反而更安全
+- 比"TDD 已死"更有建设性：TDD 不是被取代，而是成为控制 AI agent 的核心机制
+  （"heavy LLM users report TDD as essential"）
+
+*新拼图*:
+
+- *认知债务框架*：一个新的技术管理概念，与技术债并列但性质不同
+- *代码健康作为 AI 前置条件*：AI 效果 = f(代码健康度)，量化了 30% 差异
+- *监督工程中间环节*（supervisory engineering middle loop）：
+  一种新的工作类别，介于写代码和架构决策之间，目前缺乏工具和规范
+- *开发者体验 = Agent 体验*：好的 DX 实践（清晰命名、好的模块化）
+  同时也让 AI agent 更有效——两者目标意外对齐
+
+* CRITIQUE
+
+*隐形假设*:
+
+- *假设认知债务是可测量的*: 框架提出了，但没有说怎么量化认知债务。
+  如果无法测量，就无法管理。"团队不理解代码"在事故发生前往往不可见。
+
+- *假设 TDD 能控制 AI*: "TDD 是 AI 时代的提示工程"——
+  但 TDD 的效果依赖测试本身的质量。如果测试也是 AI 生成的，
+  那谁来验证测试？递归问题未解。
+
+- *假设高级开发者判断力不可替代*: 退休组认为 AI 帮助他们做了以前做不到的事，
+  但这个判断基于他们已有的直觉。如果新一代从未经历"没有 AI"的开发，
+  他们的"高级判断力"会是什么？完全不同的认知结构，还是无法形成？
+
+- *假设进化式设计优于规格先行*: Fowler 坚持 LLMs 加速进化式设计而非推动瀑布。
+  但 Breunig 的 spec-only library 实验（见 Feb 4 fragments）
+  恰恰是规格先行的成功案例——两种观点存在张力。
+
+*未解之谜*:
+
+- *认知债务如何偿还？* 技术债可以重构代码来还；认知债怎么还？
+  让 AI 给你讲故事（Fowler 的"fairy tale"建议）够吗？
+
+- *中级开发者的出路是什么？* 识别了最脆弱的群体，但没有给出职业路径。
+
+- *token 经济学*：未来 AI 调用成本是接近零还是需要精打细算？
+  这个不确定性直接影响是否值得把所有工作交给 AI agent。
+
+- *安全问题几乎没被讨论*：50 位专家花了 1.5 天，安全只获得了很少的 session。
+  这本身就令人担忧——AI 生成代码的安全风险被系统性地低估了吗？
+
+* LOGIC FLOW
+
+#+begin_example
+  [AI generates code] --> [Code exists without human understanding it]
+         |                          |
+         v                          v
+  [Productivity up]         [Cognitive debt accumulates]
+         |                          |
+         v                          v
+  [Short-term win]          [Team can't explain design decisions]
+                                    |
+                                    v
+                            [System breaks; nobody knows why]
+
+  ---------------------------------------------------------------
+  HOW TO FIGHT COGNITIVE DEBT:
+
+  [Generate code with AI]
+         |
+         v
+  [TDD: write tests FIRST]  <-- forces spec before implementation
+         |                       "TDD as prompt engineering"
+         v
+  [Ask AI to explain code] <-- "fairy tale" format, creative explanation
+         |
+         v
+  [Code health maintained] --> [AI 30% more effective on healthy codebases]
+         |
+         v
+  [Supervisory middle loop: human reviews AI decisions, not just output]
+
+  ---------------------------------------------------------------
+  WHO BENEFITS vs. WHO SUFFERS:
+
+  Junior devs   [familiar with AI tools]  --> ADAPT
+  Senior devs   [judgment + taste]         --> ELEVATED
+  Mid-level devs [pre-AI career, no senior mastery yet] --> AT RISK
+
+  Specialist roles (front/back-end silos) --> SHRINK
+  Expert Generalists                       --> GROW
+#+end_example
+
+* NAPKIN SKETCH
+
+#+begin_example
+  THE COGNITIVE DEBT TRAP
+
+  Old world:                      New world:
+  +==========+                    +==========+
+  | Write    |                    | Spec /   |
+  | code     |---> understand --> | Prompt   |---> AI writes --> [code]
+  +==========+     (forced)       +==========+                      |
+                                                                     v
+                                                           understand? (optional)
+                                                                     |
+                                                              yes /      \ no
+                                                               /            \
+                                                        [healthy]     [cognitive debt]
+                                                             |                |
+                                                      AI works 30%     AI amplifies
+                                                       better here       defects here
+
+  ---------------------------------------------------------------
+  THE SUPERVISORY MIDDLE LOOP (new job category)
+
+  Before:  [Human writes] --> [Human reviews] --> [Ship]
+
+  Now:     [Human prompts]
+                |
+                v
+           [AI agent writes] --> [Human supervises] <-- NEW SKILL
+                                       |
+                              [deterministic tools]
+                              [IDE refactoring]
+                              [test suites]
+                                       |
+                                       v
+                                   [Ship]
+
+  The "supervisory" role has the context-switching cost of management
+  + the technical depth cost of engineering
+  --> Camille Fournier: this is harder than it looks
+#+end_example
